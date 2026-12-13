@@ -53,3 +53,18 @@ test("polling advances the watermark on empty pages", async () => {
   await new PospoTrigger().poll.call(ctx);
   assert.equal(ctx.calls[1].qs.cursor, "checkpoint");
 });
+test("report retains filters and accepts the previous page cursor", async () => {
+  const filters = {
+    channelId: "my-channel",
+    from: "2026-12-01T00:00:00.000Z",
+    to: "2026-12-08T00:00:00.000Z",
+    cursor: "previous",
+  };
+  const ctx = fixture({ operation: "report", ...filters });
+  const [[row]] = await new Pospo().execute.call(ctx);
+  assert.deepEqual(ctx.calls[0].qs, filters);
+  assert.equal(row.json.nextCursor, "checkpoint");
+  const first = fixture({ operation: "report" });
+  await new Pospo().execute.call(first);
+  assert.deepEqual(first.calls[0].qs, {});
+});

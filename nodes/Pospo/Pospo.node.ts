@@ -64,6 +64,38 @@ export class Pospo implements INodeType {
         displayOptions: { show: { operation: ["preflight", "save", "slots"] } },
       },
       {
+        displayName: "Report Channel Name or ID",
+        name: "channelId",
+        type: "options",
+        typeOptions: { loadOptionsMethod: "channels" },
+        default: "",
+        description:
+          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+        displayOptions: { show: { operation: ["report"] } },
+      },
+      {
+        displayName: "Report Start",
+        name: "from",
+        type: "dateTime",
+        default: "",
+        displayOptions: { show: { operation: ["report"] } },
+      },
+      {
+        displayName: "Report End (Exclusive)",
+        name: "to",
+        type: "dateTime",
+        default: "",
+        displayOptions: { show: { operation: ["report"] } },
+      },
+      {
+        displayName: "Page Cursor",
+        name: "cursor",
+        type: "string",
+        default: "",
+        description: "Use nextCursor with the original report dates and channel",
+        displayOptions: { show: { operation: ["report"] } },
+      },
+      {
         displayName: "Text",
         name: "text",
         type: "string",
@@ -220,6 +252,7 @@ export class Pospo implements INodeType {
         };
         const operation = String(field("operation"));
         let path: string;
+        let qs: IDataObject | undefined;
         let body: IDataObject | undefined;
         if (
           this.getNode().type?.endsWith("Tool") &&
@@ -239,6 +272,11 @@ export class Pospo implements INodeType {
             break;
           case "report":
             path = "insights/posts";
+            qs = {};
+            for (const key of ["channelId", "from", "to", "cursor"]) {
+              const value = String(field(key));
+              if (value) qs[key] = value;
+            }
             break;
           case "slots":
             path = "channels/" + id("channelId") + "/suggested-slots";
@@ -321,6 +359,7 @@ export class Pospo implements INodeType {
           {
             method: body ? "POST" : "GET",
             url: "https://pospo.ai/api/v1/" + path,
+            ...(qs ? { qs } : {}),
             ...(body
               ? {
                   body,

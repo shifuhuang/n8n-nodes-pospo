@@ -17,6 +17,10 @@ Create a narrowly scoped automation key in Integrations → Developer API and st
 
 Use posts:read with the minimum required scopes. Add posts:write for private drafts, assets:read for media, posts:submit for review, posts:publish for scheduling, insights:read for metrics, events:read for polling and plans:read for plans. See the [API guide](https://pospo.ai/developer-resources/integrations.md). Availability and formats depend on the workspace and channel. Replace expired credentials in n8n.
 
+For List Insights, keep the channel and the reporting interval fixed. Supply
+the returned `nextCursor` as Page Cursor for each following page. Stop when
+the response has no next cursor. Do not use a cursor from another connection.
+
 ## Development
 
 Run `npm run build`, `npm test` and `npm run lint`. No live account is needed for the mock tests. Publishing uses GitHub Actions with npm trusted publishing. License MIT.
