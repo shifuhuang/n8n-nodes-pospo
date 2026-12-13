@@ -1,0 +1,45 @@
+{
+  "name": "n8n-nodes-pospo",
+  "version": "0.1.0",
+  "description": "Pospo publishing, review handoff and insights for n8n",
+  "author": {
+    "name": "Pospo",
+    "email": "support@pospo.ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shifuhuang/n8n-nodes-pospo.git"
+  },
+  "keywords": [
+    "n8n-community-node-package"
+  ],
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && node copy-icons.cjs",
+    "lint": "n8n-node lint",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/PospoApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Pospo/Pospo.node.js",
+      "dist/nodes/Pospo/PospoTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "1.5.5",
+    "n8n-workflow": "latest",
+    "typescript": "5.9.2",
+    "@types/node": "22"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "homepage": "https://pospo.ai"
+}
