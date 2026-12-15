@@ -5,6 +5,7 @@ import {
   type IExecuteFunctions,
   type ILoadOptionsFunctions,
   type INodeExecutionData,
+  type INodeProperties,
   type INodeType,
   type INodeTypeDescription,
 } from "n8n-workflow";
@@ -25,6 +26,29 @@ const actions = [
   ["Suggest Times", "slots", "Suggest posting times"],
   ["List Plans", "plans", "List available content plans"],
 ];
+// Workflows saved before 0.1.1 use flat fields. Keep their editor and
+// execution layout pinned to v1, including optional image-only drafts.
+function optionalFields(
+  operation: string[],
+  fields: INodeProperties[],
+): INodeProperties[] {
+  return [
+    ...fields.map((field) => ({
+      ...field,
+      displayOptions: { show: { operation, "@version": [1] } },
+    })),
+    {
+      displayName: "Additional Fields",
+      name: "additionalFields",
+      type: "collection",
+      placeholder: "Add Field",
+      default: {},
+      displayOptions: { show: { operation, "@version": [1.1] } },
+      options: fields,
+    },
+  ];
+}
+
 export class Pospo implements INodeType {
   description: INodeTypeDescription = {
     icon: { light: "file:pospo.svg", dark: "file:pospo-dark.svg" },
@@ -33,7 +57,8 @@ export class Pospo implements INodeType {
     displayName: "Pospo",
     name: "pospo",
     group: ["output"],
-    version: 1,
+    version: [1, 1.1],
+    defaultVersion: 1.1,
     description: "Save, review and track social content in Pospo",
     defaults: { name: "Pospo" },
     inputs: [NodeConnectionTypes.Main],
@@ -63,56 +88,61 @@ export class Pospo implements INodeType {
           'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
         displayOptions: { show: { operation: ["preflight", "save", "slots"] } },
       },
-      {
-        displayName: "Report Channel Name or ID",
-        name: "channelId",
-        type: "options",
-        typeOptions: { loadOptionsMethod: "channels" },
-        default: "",
-        description:
-          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-        displayOptions: { show: { operation: ["report"] } },
-      },
-      {
-        displayName: "Report Start",
-        name: "from",
-        type: "dateTime",
-        default: "",
-        displayOptions: { show: { operation: ["report"] } },
-      },
-      {
-        displayName: "Report End (Exclusive)",
-        name: "to",
-        type: "dateTime",
-        default: "",
-        displayOptions: { show: { operation: ["report"] } },
-      },
-      {
-        displayName: "Page Cursor",
-        name: "cursor",
-        type: "string",
-        default: "",
-        description: "Use nextCursor with the original report dates and channel",
-        displayOptions: { show: { operation: ["report"] } },
-      },
-      {
-        displayName: "Text",
-        name: "text",
-        type: "string",
-        default: "",
-        typeOptions: { rows: 4 },
-        displayOptions: { show: { operation: ["preflight", "save"] } },
-      },
-      {
-        displayName: "Image Name or ID",
-        name: "assetId",
-        type: "options",
-        typeOptions: { loadOptionsMethod: "images" },
-        default: "",
-        description:
-          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-        displayOptions: { show: { operation: ["preflight", "save"] } },
-      },
+      ...optionalFields(
+        ["report"],
+        [
+          {
+            displayName: "Report Channel Name or ID",
+            name: "channelId",
+            type: "options",
+            typeOptions: { loadOptionsMethod: "channels" },
+            default: "",
+            description:
+              'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+          },
+          {
+            displayName: "Report Start",
+            name: "from",
+            type: "dateTime",
+            default: "",
+          },
+          {
+            displayName: "Report End (Exclusive)",
+            name: "to",
+            type: "dateTime",
+            default: "",
+          },
+          {
+            displayName: "Page Cursor",
+            name: "cursor",
+            type: "string",
+            default: "",
+            description:
+              "Use nextCursor with the original report dates and channel",
+          },
+        ],
+      ),
+      ...optionalFields(
+        ["preflight", "save"],
+        [
+          {
+            displayName: "Text",
+            name: "text",
+            type: "string",
+            default: "",
+            typeOptions: { rows: 4 },
+          },
+          {
+            displayName: "Image Name or ID",
+            name: "assetId",
+            type: "options",
+            typeOptions: { loadOptionsMethod: "images" },
+            default: "",
+            description:
+              'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+          },
+        ],
+      ),
       {
         displayName: "Post ID",
         name: "postId",
@@ -160,6 +190,7 @@ export class Pospo implements INodeType {
       {
         displayName: "Confirm Schedule",
         name: "confirmed",
+        required: true,
         type: "boolean",
         default: false,
         description:
@@ -177,6 +208,7 @@ export class Pospo implements INodeType {
       {
         displayName: "Row Version",
         name: "rowVersion",
+        required: true,
         type: "number",
         default: 1,
         displayOptions: { show: { operation: ["save"] } },
@@ -184,6 +216,7 @@ export class Pospo implements INodeType {
       {
         displayName: "Current Draft Version",
         name: "currentVersion",
+        required: true,
         type: "number",
         default: 0,
         displayOptions: { show: { operation: ["save"] } },
@@ -251,6 +284,14 @@ export class Pospo implements INodeType {
           return encodeURIComponent(value);
         };
         const operation = String(field("operation"));
+        const grouped =
+          this.getNode().typeVersion === 1.1 &&
+          ["report", "preflight", "save"].includes(operation);
+        const extra = grouped
+          ? (this.getNodeParameter("additionalFields", i, {}) as IDataObject)
+          : undefined;
+        const optional = (key: string) =>
+          String(extra ? (extra[key] ?? "") : field(key));
         let path: string;
         let qs: IDataObject | undefined;
         let body: IDataObject | undefined;
@@ -274,7 +315,7 @@ export class Pospo implements INodeType {
             path = "insights/posts";
             qs = {};
             for (const key of ["channelId", "from", "to", "cursor"]) {
-              const value = String(field(key));
+              const value = optional(key);
               if (value) qs[key] = value;
             }
             break;
@@ -296,11 +337,11 @@ export class Pospo implements INodeType {
             break;
           case "save":
           case "preflight": {
-            const image = String(field("assetId"));
+            const image = optional("assetId");
             const post = {
               inputMode: "destinations",
               content: {
-                text: String(field("text")),
+                text: optional("text"),
                 assetIds: image ? [image] : [],
               },
               destinations: [

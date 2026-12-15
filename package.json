@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-pospo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pospo publishing, review handoff and insights for n8n",
   "author": {
     "name": "Pospo",
