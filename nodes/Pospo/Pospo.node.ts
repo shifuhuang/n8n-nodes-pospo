@@ -49,6 +49,72 @@ function optionalFields(
   ];
 }
 
+function formatPospoError(error: unknown) {
+  const object = (value: unknown): Record<string, unknown> =>
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+  const clean = (value: unknown) =>
+    typeof value === "string"
+      ? value
+          .replace(/Bearer\s+[^\s"',;]+|pospo_[\w.-]+/gi, "[redacted]")
+          .replace(
+            /(api[-_ ]?key["']?\s*[:=]\s*["']?)[^\s"',;]+/gi,
+            "$1[redacted]",
+          )
+          .trim()
+      : "";
+  const source = object(error);
+  const cause = object(source.cause ?? source.errorResponse);
+  const response = object(source.response ?? cause.response);
+  const status = Number(
+    source.statusCode ?? source.httpCode ?? response.status ?? cause.statusCode,
+  );
+  let body =
+    response.data ??
+    response.body ??
+    source.error ??
+    cause.error ??
+    source.body ??
+    cause.body;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      // Never display raw transport errors or non-JSON responses.
+    }
+  }
+  const envelope = object(body);
+  const detail = object(envelope.error ?? envelope);
+  const code = clean(detail.code);
+  const requestId = clean(
+    detail.requestId ?? envelope.requestId ?? source.requestId,
+  );
+  const statusCode =
+    Number.isInteger(status) && status >= 100 && status <= 599
+      ? status
+      : undefined;
+  const reason =
+    clean(detail.message) ||
+    (error instanceof NodeOperationError
+      ? clean(error.message)
+      : "Check the connection, resource and current version before retrying");
+  const message = [
+    statusCode && `Pospo API ${statusCode}`,
+    code && `(${code})`,
+    reason,
+    requestId && `[requestId: ${requestId}]`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    message,
+    ...(statusCode && { statusCode }),
+    ...(code && { code }),
+    ...(requestId && { requestId }),
+  };
+}
+
 export class Pospo implements INodeType {
   description: INodeTypeDescription = {
     icon: { light: "file:pospo.svg", dark: "file:pospo-dark.svg" },
@@ -88,6 +154,18 @@ export class Pospo implements INodeType {
           'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
         displayOptions: { show: { operation: ["preflight", "save", "slots"] } },
       },
+      ...optionalFields(
+        ["slots"],
+        [
+          {
+            displayName: "Destination Format",
+            name: "format",
+            type: "string",
+            default: "",
+            description: "Use the channel format ID to compare like posts",
+          },
+        ],
+      ),
       ...optionalFields(
         ["report"],
         [
@@ -286,7 +364,7 @@ export class Pospo implements INodeType {
         const operation = String(field("operation"));
         const grouped =
           this.getNode().typeVersion === 1.1 &&
-          ["report", "preflight", "save"].includes(operation);
+          ["report", "preflight", "save", "slots"].includes(operation);
         const extra = grouped
           ? (this.getNodeParameter("additionalFields", i, {}) as IDataObject)
           : undefined;
@@ -321,6 +399,7 @@ export class Pospo implements INodeType {
             break;
           case "slots":
             path = "channels/" + id("channelId") + "/suggested-slots";
+            if (optional("format")) qs = { format: optional("format") };
             break;
           case "review":
             path = "reviews/" + id("reviewId");
@@ -415,19 +494,13 @@ export class Pospo implements INodeType {
         );
         output.push({ json: response.data, pairedItem: { item: i } });
       } catch (error) {
+        const { message, ...diagnostics } = formatPospoError(error);
         if (!this.continueOnFail())
-          throw new NodeOperationError(
-            this.getNode(),
-            error instanceof NodeOperationError
-              ? error.message
-              : "Check the connection, resource and current version before retrying",
-            { itemIndex: i },
-          );
+          throw new NodeOperationError(this.getNode(), message, {
+            itemIndex: i,
+          });
         output.push({
-          json: {
-            error:
-              "Check the connection, resource and current version before retrying",
-          },
+          json: { error: message, ...diagnostics },
           pairedItem: { item: i },
         });
       }
