@@ -1,3 +1,7 @@
+import { formatPospoError } from "./errors";
+import { v2Properties } from "./descriptions";
+import { executeV2 } from "./execute";
+import { authentication, credentials, connection } from "./transport";
 import {
   NodeConnectionTypes,
   NodeOperationError,
@@ -49,72 +53,188 @@ function optionalFields(
   ];
 }
 
-function formatPospoError(error: unknown) {
-  const object = (value: unknown): Record<string, unknown> =>
-    value && typeof value === "object"
-      ? (value as Record<string, unknown>)
-      : {};
-  const clean = (value: unknown) =>
-    typeof value === "string"
-      ? value
-          .replace(/Bearer\s+[^\s"',;]+|pospo_[\w.-]+/gi, "[redacted]")
-          .replace(
-            /(api[-_ ]?key["']?\s*[:=]\s*["']?)[^\s"',;]+/gi,
-            "$1[redacted]",
-          )
-          .trim()
-      : "";
-  const source = object(error);
-  const cause = object(source.cause ?? source.errorResponse);
-  const response = object(source.response ?? cause.response);
-  const status = Number(
-    source.statusCode ?? source.httpCode ?? response.status ?? cause.statusCode,
-  );
-  let body =
-    response.data ??
-    response.body ??
-    source.error ??
-    cause.error ??
-    source.body ??
-    cause.body;
-  if (typeof body === "string") {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      // Never display raw transport errors or non-JSON responses.
-    }
-  }
-  const envelope = object(body);
-  const detail = object(envelope.error ?? envelope);
-  const code = clean(detail.code);
-  const requestId = clean(
-    detail.requestId ?? envelope.requestId ?? source.requestId,
-  );
-  const statusCode =
-    Number.isInteger(status) && status >= 100 && status <= 599
-      ? status
-      : undefined;
-  const reason =
-    clean(detail.message) ||
-    (error instanceof NodeOperationError
-      ? clean(error.message)
-      : "Check the connection, resource and current version before retrying");
-  const message = [
-    statusCode && `Pospo API ${statusCode}`,
-    code && `(${code})`,
-    reason,
-    requestId && `[requestId: ${requestId}]`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  return {
-    message,
-    ...(statusCode && { statusCode }),
-    ...(code && { code }),
-    ...(requestId && { requestId }),
-  };
-}
-
+const legacy: INodeProperties[] = [
+  {
+    displayName: "Operation",
+    name: "operation",
+    type: "options",
+    noDataExpression: true,
+    options: actions.map(([name, value, action]) => ({
+      name,
+      value,
+      action,
+    })),
+    default: "me",
+  },
+  {
+    displayName: "Channel Name or ID",
+    name: "channelId",
+    type: "options",
+    typeOptions: { loadOptionsMethod: "channels" },
+    required: true,
+    default: "",
+    description:
+      'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+    displayOptions: { show: { operation: ["preflight", "save", "slots"] } },
+  },
+  ...optionalFields(
+    ["slots"],
+    [
+      {
+        displayName: "Destination Format",
+        name: "format",
+        type: "string",
+        default: "",
+        description: "Use the channel format ID to compare like posts",
+      },
+    ],
+  ),
+  ...optionalFields(
+    ["report"],
+    [
+      {
+        displayName: "Report Channel Name or ID",
+        name: "channelId",
+        type: "options",
+        typeOptions: { loadOptionsMethod: "channels" },
+        default: "",
+        description:
+          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+      },
+      {
+        displayName: "Report Start",
+        name: "from",
+        type: "dateTime",
+        default: "",
+      },
+      {
+        displayName: "Report End (Exclusive)",
+        name: "to",
+        type: "dateTime",
+        default: "",
+      },
+      {
+        displayName: "Page Cursor",
+        name: "cursor",
+        type: "string",
+        default: "",
+        description:
+          "Use nextCursor with the original report dates and channel",
+      },
+    ],
+  ),
+  ...optionalFields(
+    ["preflight", "save"],
+    [
+      {
+        displayName: "Text",
+        name: "text",
+        type: "string",
+        default: "",
+        typeOptions: { rows: 4 },
+      },
+      {
+        displayName: "Image Name or ID",
+        name: "assetId",
+        type: "options",
+        typeOptions: { loadOptionsMethod: "images" },
+        default: "",
+        description:
+          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+      },
+    ],
+  ),
+  {
+    displayName: "Post ID",
+    name: "postId",
+    type: "string",
+    default: "",
+    required: true,
+    displayOptions: {
+      show: { operation: ["post", "submit", "schedule", "copy"] },
+    },
+  },
+  {
+    displayName: "Post Version",
+    name: "version",
+    type: "number",
+    default: 1,
+    required: true,
+    displayOptions: { show: { operation: ["submit", "schedule", "copy"] } },
+  },
+  {
+    displayName: "Review ID",
+    name: "reviewId",
+    type: "string",
+    default: "",
+    required: true,
+    displayOptions: { show: { operation: ["review"] } },
+  },
+  {
+    displayName: "Target ID",
+    name: "targetId",
+    type: "string",
+    default: "",
+    required: true,
+    displayOptions: {
+      show: { operation: ["delivery", "insights", "copy"] },
+    },
+  },
+  {
+    displayName: "Scheduled Time",
+    name: "scheduledAt",
+    type: "dateTime",
+    required: true,
+    default: "",
+    displayOptions: { show: { operation: ["schedule", "submit"] } },
+  },
+  {
+    displayName: "Confirm Schedule",
+    name: "confirmed",
+    required: true,
+    type: "boolean",
+    default: false,
+    description:
+      "Whether the user confirmed the selected post, channel and time",
+    displayOptions: { show: { operation: ["schedule"] } },
+  },
+  {
+    displayName: "Row ID",
+    name: "rowId",
+    type: "string",
+    default: "",
+    required: true,
+    displayOptions: { show: { operation: ["save"] } },
+  },
+  {
+    displayName: "Row Version",
+    name: "rowVersion",
+    required: true,
+    type: "number",
+    default: 1,
+    displayOptions: { show: { operation: ["save"] } },
+  },
+  {
+    displayName: "Current Draft Version",
+    name: "currentVersion",
+    required: true,
+    type: "number",
+    default: 0,
+    displayOptions: { show: { operation: ["save"] } },
+  },
+  {
+    displayName: "Operation Key",
+    name: "operationKey",
+    type: "string",
+    default: "",
+    required: true,
+    description:
+      "A stable key for this exact write, reused only when retrying it",
+    displayOptions: {
+      show: { operation: ["save", "schedule", "submit", "copy"] },
+    },
+  },
+];
 export class Pospo implements INodeType {
   description: INodeTypeDescription = {
     icon: { light: "file:pospo.svg", dark: "file:pospo-dark.svg" },
@@ -123,218 +243,61 @@ export class Pospo implements INodeType {
     displayName: "Pospo",
     name: "pospo",
     group: ["output"],
-    version: [1, 1.1],
-    defaultVersion: 1.1,
+    version: [1, 1.1, 2],
+    defaultVersion: 2,
     description: "Save, review and track social content in Pospo",
     defaults: { name: "Pospo" },
     inputs: [NodeConnectionTypes.Main],
     outputs: [NodeConnectionTypes.Main],
-    credentials: [{ name: "pospoApi", required: true }],
+    credentials,
     properties: [
-      {
-        displayName: "Operation",
-        name: "operation",
-        type: "options",
-        noDataExpression: true,
-        options: actions.map(([name, value, action]) => ({
-          name,
-          value,
-          action,
-        })),
-        default: "me",
-      },
-      {
-        displayName: "Channel Name or ID",
-        name: "channelId",
-        type: "options",
-        typeOptions: { loadOptionsMethod: "channels" },
-        required: true,
-        default: "",
-        description:
-          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-        displayOptions: { show: { operation: ["preflight", "save", "slots"] } },
-      },
-      ...optionalFields(
-        ["slots"],
-        [
-          {
-            displayName: "Destination Format",
-            name: "format",
-            type: "string",
-            default: "",
-            description: "Use the channel format ID to compare like posts",
-          },
-        ],
-      ),
-      ...optionalFields(
-        ["report"],
-        [
-          {
-            displayName: "Report Channel Name or ID",
-            name: "channelId",
-            type: "options",
-            typeOptions: { loadOptionsMethod: "channels" },
-            default: "",
-            description:
-              'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-          },
-          {
-            displayName: "Report Start",
-            name: "from",
-            type: "dateTime",
-            default: "",
-          },
-          {
-            displayName: "Report End (Exclusive)",
-            name: "to",
-            type: "dateTime",
-            default: "",
-          },
-          {
-            displayName: "Page Cursor",
-            name: "cursor",
-            type: "string",
-            default: "",
-            description:
-              "Use nextCursor with the original report dates and channel",
-          },
-        ],
-      ),
-      ...optionalFields(
-        ["preflight", "save"],
-        [
-          {
-            displayName: "Text",
-            name: "text",
-            type: "string",
-            default: "",
-            typeOptions: { rows: 4 },
-          },
-          {
-            displayName: "Image Name or ID",
-            name: "assetId",
-            type: "options",
-            typeOptions: { loadOptionsMethod: "images" },
-            default: "",
-            description:
-              'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-          },
-        ],
-      ),
-      {
-        displayName: "Post ID",
-        name: "postId",
-        type: "string",
-        default: "",
-        required: true,
+      authentication,
+      ...legacy.map((field) => ({
+        ...field,
         displayOptions: {
-          show: { operation: ["post", "submit", "schedule", "copy"] },
+          show: { "@version": [1, 1.1], ...field.displayOptions?.show },
         },
-      },
-      {
-        displayName: "Post Version",
-        name: "version",
-        type: "number",
-        default: 1,
-        required: true,
-        displayOptions: { show: { operation: ["submit", "schedule", "copy"] } },
-      },
-      {
-        displayName: "Review ID",
-        name: "reviewId",
-        type: "string",
-        default: "",
-        required: true,
-        displayOptions: { show: { operation: ["review"] } },
-      },
-      {
-        displayName: "Target ID",
-        name: "targetId",
-        type: "string",
-        default: "",
-        required: true,
-        displayOptions: {
-          show: { operation: ["delivery", "insights", "copy"] },
-        },
-      },
-      {
-        displayName: "Scheduled Time",
-        name: "scheduledAt",
-        type: "dateTime",
-        required: true,
-        default: "",
-        displayOptions: { show: { operation: ["schedule", "submit"] } },
-      },
-      {
-        displayName: "Confirm Schedule",
-        name: "confirmed",
-        required: true,
-        type: "boolean",
-        default: false,
-        description:
-          "Whether the user confirmed the selected post, channel and time",
-        displayOptions: { show: { operation: ["schedule"] } },
-      },
-      {
-        displayName: "Row ID",
-        name: "rowId",
-        type: "string",
-        default: "",
-        required: true,
-        displayOptions: { show: { operation: ["save"] } },
-      },
-      {
-        displayName: "Row Version",
-        name: "rowVersion",
-        required: true,
-        type: "number",
-        default: 1,
-        displayOptions: { show: { operation: ["save"] } },
-      },
-      {
-        displayName: "Current Draft Version",
-        name: "currentVersion",
-        required: true,
-        type: "number",
-        default: 0,
-        displayOptions: { show: { operation: ["save"] } },
-      },
-      {
-        displayName: "Operation Key",
-        name: "operationKey",
-        type: "string",
-        default: "",
-        required: true,
-        description:
-          "A stable key for this exact write, reused only when retrying it",
-        displayOptions: {
-          show: { operation: ["save", "schedule", "submit", "copy"] },
-        },
-      },
+      })),
+      ...v2Properties,
     ],
   };
   methods = {
     loadOptions: {
       async channels(this: ILoadOptionsFunctions) {
-        const result = await this.helpers.httpRequestWithAuthentication.call(
+        const request = await connection(
           this,
-          "pospoApi",
-          { url: "https://pospo.ai/api/v1/channels" },
+          this.getCurrentNodeParameter("authentication"),
         );
-        return result.data.items.map((c: IDataObject) => ({
+        const result = await request("channels");
+        return result.items.map((c: IDataObject) => ({
           name: String(c.name) + " · " + c.platform,
           value: String(c.id),
         }));
       },
-      async images(this: ILoadOptionsFunctions) {
-        const result = await this.helpers.httpRequestWithAuthentication.call(
+      async assets(this: ILoadOptionsFunctions) {
+        const request = await connection(
           this,
-          "pospoApi",
-          { url: "https://pospo.ai/api/v1/assets" },
+          this.getCurrentNodeParameter("authentication"),
         );
+        const result = await request("assets");
+        return result.items
+          .filter((a: IDataObject) =>
+            /^(image|video)\//.test(String(a.contentType)),
+          )
+          .map((a: IDataObject) => ({
+            name: String(a.filename ?? a.id),
+            value: String(a.id),
+          }));
+      },
+      async images(this: ILoadOptionsFunctions) {
+        const request = await connection(
+          this,
+          this.getCurrentNodeParameter("authentication"),
+        );
+        const result = await request("assets");
         return [
           { name: "None", value: "" },
-          ...result.data.items
+          ...result.items
             .filter((a: IDataObject) =>
               String(a.contentType).startsWith("image/"),
             )
@@ -351,6 +314,12 @@ export class Pospo implements INodeType {
     for (let i = 0; i < this.getInputData().length; i++) {
       try {
         const field = (key: string) => this.getNodeParameter(key, i, "");
+        if (this.getNode().typeVersion === 2) {
+          const rows = await executeV2(this, i);
+          for (const json of rows)
+            output.push({ json, pairedItem: { item: i } });
+          continue;
+        }
         const id = (key: string) => {
           const value = String(field(key));
           if (!value || value === "." || value === "..")
@@ -473,26 +442,23 @@ export class Pospo implements INodeType {
               itemIndex: i,
             });
         }
-        const response = await this.helpers.httpRequestWithAuthentication.call(
-          this,
-          "pospoApi",
-          {
-            method: body ? "POST" : "GET",
-            url: "https://pospo.ai/api/v1/" + path,
-            ...(qs ? { qs } : {}),
-            ...(body
-              ? {
-                  body,
-                  headers:
-                    operation === "preflight"
-                      ? {}
-                      : { "Idempotency-Key": String(field("operationKey")) },
-                }
-              : {}),
-            json: true,
-          },
-        );
-        output.push({ json: response.data, pairedItem: { item: i } });
+        const request = await connection(this, field("authentication"));
+        const data = await request(path, {
+          method: body ? "POST" : "GET",
+
+          ...(qs ? { qs } : {}),
+          ...(body
+            ? {
+                body,
+                headers:
+                  operation === "preflight"
+                    ? {}
+                    : { "Idempotency-Key": String(field("operationKey")) },
+              }
+            : {}),
+          json: true,
+        });
+        output.push({ json: data, pairedItem: { item: i } });
       } catch (error) {
         const { message, ...diagnostics } = formatPospoError(error);
         if (!this.continueOnFail())

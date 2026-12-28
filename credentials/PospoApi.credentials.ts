@@ -12,6 +12,15 @@ export class PospoApi implements ICredentialType {
   documentationUrl = "https://pospo.ai/docs/integrations/n8n";
   properties: INodeProperties[] = [
     {
+      displayName: "Base URL",
+      name: "baseUrl",
+      type: "string",
+      default: "https://pospo.ai/api/v1",
+      required: false,
+      description:
+        "Trusted Pospo HTTPS API root, or HTTP on localhost for testing",
+    },
+    {
       displayName: "Workspace ID",
       name: "workspaceId",
       type: "string",
@@ -34,11 +43,16 @@ export class PospoApi implements ICredentialType {
     properties: {
       headers: {
         Authorization: "=Bearer {{$credentials.apiKey}}",
-        "X-Pospo-Workspace-Id": "={{$credentials.workspaceId ? $credentials.workspaceId.trim() : ''}}",
+        "X-Pospo-Workspace-Id":
+          "={{$credentials.workspaceId ? $credentials.workspaceId.trim() : ''}}",
       },
     },
   };
   test: ICredentialTestRequest = {
-    request: { baseURL: "https://pospo.ai/api/v1", url: "/me" },
+    request: {
+      baseURL:
+        "={{ !$credentials.baseUrl ? 'https://pospo.ai/api/v1' : /^(?:https:\\/\\/[^@/?#\\\\\\s]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]+)?)(?:\\/[^?#\\\\\\s]*)?$/i.test($credentials.baseUrl.trim()) ? $credentials.baseUrl.trim() : '' }}",
+      url: "/me",
+    },
   };
 }
