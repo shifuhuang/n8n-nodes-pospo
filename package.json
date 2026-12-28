@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-pospo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Pospo publishing, review handoff and insights for n8n",
   "author": {
     "name": "Pospo",
@@ -30,7 +30,8 @@
     ],
     "nodes": [
       "dist/nodes/Pospo/Pospo.node.js",
-      "dist/nodes/Pospo/PospoTrigger.node.js"
+      "dist/nodes/Pospo/PospoTrigger.node.js",
+      "dist/nodes/Pospo/PospoWebhookTrigger.node.js"
     ]
   },
   "devDependencies": {

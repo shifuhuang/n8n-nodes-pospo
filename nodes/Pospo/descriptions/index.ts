@@ -1,3 +1,5 @@
+import { creation, creationFields } from "./creation";
+import { clientConnect, clientFields } from "./clientConnect";
 import type { INodeProperties } from "n8n-workflow";
 import { account } from "./account";
 import { asset, assetFields } from "./asset";
@@ -10,8 +12,11 @@ import { review, reviewFields } from "./review";
 export const resources = {
   account,
   asset,
+  brandKit: { get: "Get Brand Kit" },
   channel,
+  clientConnect,
   contentPlan,
+  creation,
   delivery,
   insights,
   post,
@@ -28,9 +33,15 @@ export const v2Properties: INodeProperties[] = [
     options: Object.keys(resources).map((value) => ({
       value,
       name:
-        value === "contentPlan"
-          ? "Content Plan"
-          : value[0].toUpperCase() + value.slice(1),
+        value === "brandKit"
+          ? "Brand Kit"
+          : value === "clientConnect"
+            ? "Client Connect"
+            : value === "creation"
+              ? "AI Creative"
+              : value === "contentPlan"
+                ? "Content Plan"
+                : value[0].toUpperCase() + value.slice(1),
     })),
   },
   ...Object.entries(resources).map(([resource, ops]): INodeProperties => {
@@ -50,6 +61,8 @@ export const v2Properties: INodeProperties[] = [
     };
   }),
   ...channelFields,
+  ...creationFields,
+  ...clientFields,
   ...assetFields,
   ...postFields,
   ...reviewFields,

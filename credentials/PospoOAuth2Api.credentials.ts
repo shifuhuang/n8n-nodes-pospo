@@ -43,6 +43,28 @@ export class PospoOAuth2Api implements ICredentialType {
       type: "options",
       default: "posts:read",
       options: [
+        { name: "Brand Kit", value: "posts:read brand:read" },
+        {
+          name: "Creative Jobs",
+          value: "posts:read creations:write assets:read assets:write",
+        },
+        { name: "Client Connect", value: "posts:read channels:manage" },
+        {
+          name: "Manage Webhooks",
+          value: "posts:read events:read webhooks:manage",
+        },
+        {
+          name: "Creative Webhooks",
+          value: "posts:read events:read webhooks:manage creations:write",
+        },
+        {
+          name: "Channel Webhooks",
+          value: "posts:read events:read webhooks:manage channels:manage",
+        },
+        {
+          name: "Insights Webhooks",
+          value: "posts:read events:read webhooks:manage insights:read",
+        },
         { name: "Read Drafts", value: "posts:read" },
         { name: "Poll Events", value: "posts:read events:read" },
         {

@@ -95,3 +95,15 @@ For local development, use Node.js 24 and run `npm ci`, `npm run build`, `npm te
 ## License
 
 MIT.
+
+## Version 0.3.0
+
+**Pospo Webhook Trigger** complements polling. Use a public HTTPS production URL. Preserve raw bytes, keep clocks within five minutes and use durable downstream receipts in addition to the 500-event local history.
+
+- **Managed Subscription** requires an authorized owner or admin with `posts:read events:read webhooks:manage`. Use member OAuth2 or an API key where subscription management is enabled. Supply channel IDs for channel events. Workspace-wide creation and connection events need unrestricted channel access and the corresponding creative or channel scope.
+- Activate the workflow first. With the same grant, list `GET /webhook-subscriptions`, match the workflow and node instance, then send `POST /webhook-subscriptions/{id}/test` with the current `version` and a new idempotency key. The receiver acknowledges the signed probe with 204, checks the committed test version and confirms the subscription. Verify active status. On deactivation check revocation, especially if the workspace restricts sensitive actions.
+- **Manual Signing Secret** needs no management grant in n8n. Have an administrator register the URL, enter the secret and complete confirmation in Pospo. Add the next secret during the 24-hour overlap and replace the old one after verification. Protect static data, execution history and backups. Password fields mask values in the editor. Remove them from workflow exports.
+
+Read **Brand Kit** and **Insights → Get Channel Insights** with dedicated scopes. **AI Creative → Quote** takes creation JSON with `kind` and `input`. For **Start Creation**, map the unchanged JSON, quote ID and credits, set your maximum and explicitly confirm. This can spend credits. Use a stable idempotency key across retries. **Get Status** reads the result.
+
+Use **Delivery → Reconcile Attempt** to inspect uncertain outcomes before confirming **Retry Attempt**. **Client Connect → Create Invite Link** returns a single-use link on creation. Restrict access to this output. Use **Get Invite** to check status. AI tools cannot invoke paid creation, delivery recovery or invitation creation.

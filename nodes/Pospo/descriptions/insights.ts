@@ -1,9 +1,16 @@
 import { group, id, pages, extra, range, time, field } from "./fields";
 export const insights = {
   getTarget: "Get Target Insights",
+  getChannel: "Get Channel Insights",
   listPosts: "List Post Insights",
 };
 export const insightsFields = [
+  ...group(
+    "insights",
+    ["getChannel"],
+    id("channelId", "Channel ID"),
+    extra(...range),
+  ),
   ...pages("insights", "listPosts"),
   ...group(
     "insights",
