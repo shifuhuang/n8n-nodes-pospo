@@ -1,10 +1,12 @@
 # n8n-nodes-pospo
 
-Use [Pospo](https://pospo.ai) in [n8n](https://n8n.io) to save social posts, request a human review and track publishing results. These nodes require a workspace with REST V2 access. Publishing the package on npm does not establish verification or n8n Cloud availability.
+Use [Pospo](https://pospo.ai) in [n8n](https://n8n.io) to save social posts, request a human review and track publishing results. These nodes require a workspace with REST V2 access. See the [n8n setup and troubleshooting guide](https://pospo.ai/docs/integrations/n8n).
 
 ## Installation
 
-Follow the [community node installation guide](https://docs.n8n.io/integrations/community-nodes/installation/gui-install/) on a self-hosted n8n instance that allows community packages.
+**n8n Cloud** — Ask an instance owner or admin to search for **Pospo** in the node panel and install the Verified Community Node under **More from the community** once.
+
+**Self-hosted** — Follow the [community node installation guide](https://docs.n8n.io/integrations/community-nodes/installation/gui-install/) on a self-hosted n8n instance that allows community packages.
 
 1. Sign in as the instance owner or an administrator. Open **Settings → Community nodes**.
 2. Select **Install** and enter `n8n-nodes-pospo` as the npm package name.
@@ -13,7 +15,7 @@ Follow the [community node installation guide](https://docs.n8n.io/integrations/
 
 ## Credentials
 
-In Pospo, open **Integrations → Developer API** and create a key limited to your test channel. For the example below, select `posts:read`, `posts:write` and `posts:submit`. In n8n, create a **Pospo API** credential with **Workspace ID** and **API Key** from that same workspace. Keep secrets in credentials, outside workflow exports. Use separate credentials per operator and workspace. Replace expired keys in n8n.
+In Pospo, open **Integrations → Developer API** and create a key limited to your test channel. For the example below, select `posts:read`, `posts:write` and `posts:submit`. In n8n, create a **Pospo API** credential with your **API Key**. Starting with 0.1.2, **Workspace ID** is optional. Leave it blank to use the key’s workspace or copy it from **Integrations → n8n** to reject mismatches with 403. Keep secrets in credentials, outside workflow exports. Use separate credentials per operator and workspace. Replace expired keys in n8n.
 
 Run **Check Access** and **List Channels** to verify the connection. Select a channel that supports the intended format. See the [Pospo API guide](https://pospo.ai/developer-resources/integrations.md) for workspace access and permissions.
 
@@ -61,7 +63,7 @@ Only the assigned reviewer can approve the submitted version. The API key cannot
 ## Other operations
 
 - Use **Preflight** to check text or an image before saving. **Read Post**, **Read Review** and **Get Delivery** retrieve current status. **Schedule Post** requires explicit confirmation and permission. Check the delivery result before retrying any uncertain outcome.
-- **Copy to Draft** creates a private draft from a published target without copying approvals or publishing history. **Suggest Times** and **List Plans** help plan the next post.
+- **Copy to Draft** creates a private draft from a published target without copying approvals or publishing history. **Suggest Times** accepts an optional **Destination Format** ID to compare similar posts. **Suggest Times** and **List Plans** help plan the next post.
 - **Get Insights** reads a target snapshot. For **List Insights**, keep the channel and reporting interval fixed under **Additional Fields**. Pass each returned `nextCursor` as **Page Cursor** until no cursor remains. Keep cursors within the same connection.
 - **Pospo Trigger** starts at the current event watermark. Deduplicate by event ID and read the affected resource for its latest state. If a cursor expires, resync accessible resources before reactivating the trigger.
 
@@ -69,7 +71,7 @@ Grant extra scopes only as needed. Use `assets:read` for media, `posts:publish` 
 
 ## Compatibility and development
 
-Package 0.1.1 preserves the flat fields of saved node version 1 workflows. New Pospo action nodes use version 1.1. When manually rebuilding or upgrading a step, reselect the text, image or report filters under **Additional Fields** and verify the inputs before running it.
+Package 0.1.2 preserves saved version 1.1 mappings and the flat fields of saved node version 1 workflows. New Pospo action nodes use version 1.1. When manually rebuilding or upgrading a step, reselect the text, image or report filters under **Additional Fields** and verify the inputs before running it.
 
 For local development, use Node.js 24 and run `npm ci`, `npm run build`, `npm test` and `npm run lint`. The tests use mock requests. Releases use GitHub Actions with npm trusted publishing.
 

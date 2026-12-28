@@ -9,14 +9,16 @@ export class PospoApi implements ICredentialType {
   icon = "file:../nodes/Pospo/pospo.svg" as const;
   name = "pospoApi";
   displayName = "Pospo API";
-  documentationUrl = "https://pospo.ai/developer-resources/integrations.md";
+  documentationUrl = "https://pospo.ai/docs/integrations/n8n";
   properties: INodeProperties[] = [
     {
       displayName: "Workspace ID",
       name: "workspaceId",
       type: "string",
       default: "",
-      required: true,
+      required: false,
+      description:
+        "Optional safety check. Leave blank to use the API key's workspace, or enter a Workspace ID to reject mismatches.",
     },
     {
       displayName: "API Key",
@@ -32,7 +34,7 @@ export class PospoApi implements ICredentialType {
     properties: {
       headers: {
         Authorization: "=Bearer {{$credentials.apiKey}}",
-        "X-Pospo-Workspace-Id": "={{$credentials.workspaceId}}",
+        "X-Pospo-Workspace-Id": "={{$credentials.workspaceId ? $credentials.workspaceId.trim() : ''}}",
       },
     },
   };
