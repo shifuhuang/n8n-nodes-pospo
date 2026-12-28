@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-pospo",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Pospo publishing, review handoff and insights for n8n",
   "author": {
     "name": "Pospo",
@@ -25,7 +25,8 @@
   "n8n": {
     "n8nNodesApiVersion": 1,
     "credentials": [
-      "dist/credentials/PospoApi.credentials.js"
+      "dist/credentials/PospoApi.credentials.js",
+      "dist/credentials/PospoOAuth2Api.credentials.js"
     ],
     "nodes": [
       "dist/nodes/Pospo/Pospo.node.js",

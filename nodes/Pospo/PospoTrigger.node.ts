@@ -1,3 +1,4 @@
+import { authentication, credentials, connection } from "./transport";
 import {
   NodeConnectionTypes,
   type IPollFunctions,
@@ -20,8 +21,9 @@ export class PospoTrigger implements INodeType {
     defaults: { name: "Pospo Trigger" },
     inputs: [],
     outputs: [NodeConnectionTypes.Main],
-    credentials: [{ name: "pospoApi", required: true }],
+    credentials,
     properties: [
+      authentication,
       {
         displayName: "Event",
         name: "event",
@@ -44,18 +46,16 @@ export class PospoTrigger implements INodeType {
     const state = this.getWorkflowStaticData("node");
     const type = String(this.getNodeParameter("event"));
     const cursor = state[type];
-    const response = await this.helpers.httpRequestWithAuthentication.call(
+    const request = await connection(
       this,
-      "pospoApi",
-      {
-        url: "https://pospo.ai/api/v1/events",
-        qs: { type, ...(typeof cursor === "string" ? { cursor } : {}) },
-        json: true,
-      },
+      this.getNodeParameter("authentication", "apiKey"),
     );
-    if (this.getMode() !== "manual") state[type] = response.data.nextCursor;
-    return response.data.items.length
-      ? [response.data.items.map((json: IDataObject) => ({ json }))]
+    const data = await request("events", {
+      qs: { type, ...(typeof cursor === "string" ? { cursor } : {}) },
+    });
+    if (this.getMode() !== "manual") state[type] = data.nextCursor;
+    return data.items.length
+      ? [data.items.map((json: IDataObject) => ({ json }))]
       : null;
   }
 }

@@ -19,7 +19,24 @@ In Pospo, open **Integrations → Developer API** and create a key limited to yo
 
 Run **Check Access** and **List Channels** to verify the connection. Select a channel that supports the intended format. See the [Pospo API guide](https://pospo.ai/developer-resources/integrations.md) for workspace access and permissions.
 
-## Example workflow
+For a trusted staging installation, set **Base URL** to its HTTPS API root including `/api/v1`. HTTP is limited to loopback tests. Keep the production default when using a production key.
+
+For member access, select **OAuth2** on Pospo or Pospo Trigger. Register the n8n callback in Pospo, enter your client details and choose the smallest registered scope preset. Connect with PKCE, select the workspace and optionally pin its ID. Run **Check Access** before adding writes. Use the Events preset for polling.
+
+## Version 2 quickstart
+
+1. Save an inactive workflow with **Manual Trigger**. Choose **Post → Create Post**, select a text channel, enter text and leave **Action Mode** on **Draft**. Execute once and verify the returned draft in Pospo.
+2. Select multiple channels for a common format, or supply **Destinations** as a JSON array such as `[{"channelId":"channel-id","format":"image_post","options":{"firstComment":"Details below"}}]`. Use **Channel → Get Options** to check supported settings. Use `platformOptions` only where supported, including required location IDs for Business Profile.
+3. Select existing media or enter one public HTTPS URL per line. Set **Format** explicitly for an existing video (`video_post` or `reel`) or special formats. For MP4 or MOV links without an extension, use **Asset → Import URL** with **Video**, then map the ready asset ID. **Upload Binary** reads `data` by default and switches to multipart above 8 MiB. Allow `assets:write` for ingestion. Video polling defaults to 60 seconds when enabled. Use **Get Import Status** for pending jobs.
+4. Run **Preflight** with the intended text, assets and destinations. **Submit** requests human review. **Queue** uses the shared posting plan. **Schedule** requires a time with a zone. Queue, schedule, immediate publish and batch scheduling require explicit confirmation and can cause real delivery. Batch items use unique `id` and `post` fields with delivery instructions inside each post.
+
+**Additional Fields → Idempotency Key** overrides the automatic key. It stays stable for the same workflow, execution, node name and input index. Supply your own stable key across executions. Use **Upsert by Source Record** for a stable namespace, source row ID, source revision, current draft version and operation key.
+
+Post, asset, review, delivery and post insights lists emit individual items. **Limit** defaults to 50. **Return All** follows available offsets or cursors until exhaustion, subject to API limits. **Suggest Times** returns `nextSuggestedTime` and `suggestedTimes` in UTC alongside the original response.
+
+AI tools can read, preflight, create private drafts or submit new posts for human review, update drafts, copy and import URLs. Use a regular workflow for other writes. Only an independent reviewer can decide in Pospo.
+
+## Saved version 1.1 workflow
 
 ### Save a text draft and submit it for review
 
@@ -71,7 +88,7 @@ Grant extra scopes only as needed. Use `assets:read` for media, `posts:publish` 
 
 ## Compatibility and development
 
-Package 0.1.2 preserves saved version 1.1 mappings and the flat fields of saved node version 1 workflows. New Pospo action nodes use version 1.1. When manually rebuilding or upgrading a step, reselect the text, image or report filters under **Additional Fields** and verify the inputs before running it.
+Package 0.2.0 preserves saved version 1.1 mappings and the flat fields of saved node version 1 workflows. New Pospo actions use version 2. Keep saved node versions pinned to retain their field layout and output shape. Check mappings before manually replacing a step.
 
 For local development, use Node.js 24 and run `npm ci`, `npm run build`, `npm test` and `npm run lint`. The tests use mock requests. Releases use GitHub Actions with npm trusted publishing.
 

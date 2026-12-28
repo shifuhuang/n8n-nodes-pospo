@@ -6,6 +6,7 @@ function fixture(fields) {
   const calls = [];
   const state = {};
   return {
+    getCredentials: async () => ({}),
     calls,
     state,
     getWorkflow: () => ({ id: "test" }),
@@ -90,8 +91,8 @@ function parameters(version, values) {
 
 test("new nodes group optional fields and keep required row versions and confirmation", () => {
   const desc = new Pospo().description;
-  assert.deepEqual(desc.version, [1, 1.1]);
-  assert.equal(desc.defaultVersion, 1.1);
+  assert.deepEqual(desc.version, [1, 1.1, 2]);
+  assert.equal(desc.defaultVersion, 2);
   for (const operation of ["report", "preflight", "save", "schedule"]) {
     const visible = desc.properties.filter((p) =>
       NodeHelpers.displayParameter(
