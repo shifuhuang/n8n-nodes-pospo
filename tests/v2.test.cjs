@@ -10,6 +10,14 @@ const node = new Pospo();
 const base = "https://pospo.ai/api/v1/";
 const time = "2031-02-03T14:00:00Z";
 const common = {
+  creation: { kind: "media", input: { capability: "text-to-image" } },
+  quoteId: "q",
+  quotedCredits: 5,
+  maxCredits: 6,
+  creationId: "job",
+  attemptId: "attempt",
+  platform: "threads",
+  inviteId: "invite",
   channelIds: ["A", "B"],
   channelId: "A",
   assetId: "a",
@@ -93,6 +101,16 @@ function fixture(
   };
 }
 const operations = {
+  "brandKit.get": "brand-kit",
+  "creation.listOptions": "creation-options",
+  "creation.quote": "POST creation-quotes",
+  "creation.start": "POST creations",
+  "creation.getStatus": "creations/job",
+  "delivery.retry": "POST targets/t/retry/attempt",
+  "delivery.reconcile": "POST targets/t/reconcile/attempt",
+  "insights.getChannel": "channels/A/insights",
+  "clientConnect.createInvite": "POST channel-connections/invites",
+  "clientConnect.getInvite": "channel-connections/invites/invite",
   "account.me": "me",
   "channel.list": "channels",
   "channel.getOptions": "channels/A/options",
@@ -187,6 +205,10 @@ for (const [action, route] of Object.entries(operations)) {
     const ai = fixture(action, {}, true);
     if (
       [
+        "creation.start",
+        "delivery.retry",
+        "delivery.reconcile",
+        "clientConnect.createInvite",
         "asset.uploadBinary",
         "post.upsertSource",
         "post.submit",
@@ -602,4 +624,81 @@ test("v2 errors preserve safe diagnostics for continued items", async () => {
   assert.equal(error.code, "workspace_mismatch");
   assert.equal(error.requestId, "safe");
   assert.doesNotMatch(JSON.stringify(error), /PRIVATE|OTHER/);
+});
+
+test("start checks price and consent before submitting the original creation", async () => {
+  for (const values of [
+    { confirmed: false },
+    { confirmed: "true" },
+    { quoteId: " " },
+    { maxCredits: 4 },
+    { maxCredits: NaN },
+    { quotedCredits: -1 },
+    { quotedCredits: undefined },
+    { maxCredits: undefined },
+    { maxCredits: 5.5 },
+  ]) {
+    const f = fixture("creation.start", values);
+    await assert.rejects(f.run());
+    assert.equal(f.calls.length, 0);
+  }
+  const f = fixture("creation.start", {
+    maxCredits: 5,
+    additionalFields: { idempotencyKey: "paid-job" },
+  });
+  await f.run();
+  assert.deepEqual(f.calls[0].body, {
+    creation: common.creation,
+    quoteId: "q",
+    maxCredits: 5,
+  });
+  assert.equal(f.calls[0].headers["Idempotency-Key"], "paid-job");
+  const quote = fixture(
+    "creation.quote",
+    { creation: JSON.stringify(common.creation) },
+    true,
+  );
+  await quote.run();
+  assert.deepEqual(quote.calls[0].body, common.creation);
+});
+test("recovery requires a confirmed retry and never sends a post body", async () => {
+  const denied = fixture("delivery.retry", { confirmed: false });
+  await assert.rejects(denied.run());
+  assert.equal(denied.calls.length, 0);
+  for (const action of ["retry", "reconcile"]) {
+    const f = fixture("delivery." + action);
+    await f.run();
+    assert.ok(f.calls[0].headers["Idempotency-Key"]);
+    assert.equal(f.calls[0].body, undefined);
+  }
+});
+test("channel filters, invite fields and OAuth presets match REST", async () => {
+  const extra = {
+    from: time,
+    clientLabel: "Fixture",
+    expiresInHours: 12,
+    brandNote: "Test",
+    returnUrl: "https://example.org/done",
+    idempotencyKey: "invite",
+  };
+  const invite = fixture("clientConnect.createInvite", {
+    additionalFields: extra,
+  });
+  await invite.run();
+  const { from, idempotencyKey, ...opts } = extra;
+  assert.deepEqual(invite.calls[0].body, { platform: "threads", ...opts });
+  assert.equal(invite.calls[0].headers["Idempotency-Key"], idempotencyKey);
+  const stats = fixture("insights.getChannel", { additionalFields: extra });
+  await stats.run();
+  assert.deepEqual(stats.calls[0].qs, { from });
+  const scopes = new PospoOAuth2Api().properties
+    .find((p) => p.name === "scope")
+    .options.flatMap((o) => o.value.split(" "));
+  for (const scope of [
+    "brand:read",
+    "creations:write",
+    "webhooks:manage",
+    "channels:manage",
+  ])
+    assert.ok(scopes.includes(scope));
 });

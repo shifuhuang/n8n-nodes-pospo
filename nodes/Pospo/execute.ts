@@ -17,6 +17,11 @@ const lists: Record<string, string> = {
 };
 const reads = [
   "account.me",
+  "brandKit.get",
+  "creation.listOptions",
+  "creation.getStatus",
+  "clientConnect.getInvite",
+  "insights.getChannel",
   "channel.list",
   "channel.getOptions",
   "channel.suggestTimes",
@@ -71,9 +76,13 @@ export async function executeV2(
     ctx.getNode().type?.endsWith("Tool") &&
     !list &&
     !reads.includes(op) &&
-    !["post.preflight", "post.update", "post.copy", "asset.importUrl"].includes(
-      op,
-    ) &&
+    ![
+      "creation.quote",
+      "post.preflight",
+      "post.update",
+      "post.copy",
+      "asset.importUrl",
+    ].includes(op) &&
     !(op === "post.create" && ["draft", "submit"].includes(mode))
   )
     return fail(
@@ -85,11 +94,20 @@ export async function executeV2(
   )
     return fail("Select a valid post action");
   if (
-    (["post.schedule", "post.batchSchedule"].includes(op) ||
+    ([
+      "post.schedule",
+      "post.batchSchedule",
+      "delivery.retry",
+      "creation.start",
+    ].includes(op) ||
       ["schedule", "publish", "queue"].includes(mode)) &&
     field("confirmed", false) !== true
   )
-    return fail("Confirm the destinations and delivery before continuing");
+    return fail(
+      op === "creation.start"
+        ? "Confirm the quote before spending credits"
+        : "Confirm the destinations and delivery before continuing",
+    );
   const scheduledAt =
     ["post.schedule", "post.submit"].includes(op) ||
     ["schedule", "submit"].includes(mode)
@@ -143,6 +161,76 @@ export async function executeV2(
   }
   const version = () => Number(field("version"));
   switch (op) {
+    case "brandKit.get":
+      return [await get("brand-kit")];
+    case "creation.listOptions":
+      return [await get("creation-options")];
+    case "creation.getStatus":
+      return [await get("creations/" + id("creationId"))];
+    case "creation.quote":
+    case "creation.start": {
+      const raw = field("creation");
+      let creation: IDataObject;
+      try {
+        creation =
+          typeof raw === "string" ? JSON.parse(raw) : (raw as IDataObject);
+      } catch {
+        return fail("Enter valid creation JSON");
+      }
+      if (
+        !creation ||
+        !["media", "copy", "cards"].includes(String(creation.kind)) ||
+        !creation.input
+      )
+        return fail("Provide creation kind and input");
+      if (op === "creation.quote")
+        return [
+          await request("creation-quotes", { method: "POST", body: creation }),
+        ];
+      const quoteId = str("quoteId"),
+        credits = field("quotedCredits"),
+        maxCredits = field("maxCredits");
+      if (
+        !quoteId ||
+        typeof credits !== "number" ||
+        !Number.isSafeInteger(credits) ||
+        credits < 0 ||
+        typeof maxCredits !== "number" ||
+        !Number.isSafeInteger(maxCredits) ||
+        credits > maxCredits
+      )
+        return fail("Supply a valid quote and check the credit limit");
+      return [await write("creations", { creation, quoteId, maxCredits })];
+    }
+    case "delivery.retry":
+    case "delivery.reconcile":
+      return [
+        await request(
+          "targets/" +
+            id("targetId") +
+            "/" +
+            str("operation") +
+            "/" +
+            id("attemptId"),
+          { method: "POST", headers: { "Idempotency-Key": key() } },
+        ),
+      ];
+    case "insights.getChannel":
+      return [
+        await get(
+          "channels/" + id("channelId") + "/insights",
+          filters("from", "to"),
+        ),
+      ];
+    case "clientConnect.getInvite":
+      return [await get("channel-connections/invites/" + id("inviteId"))];
+    case "clientConnect.createInvite":
+      return [
+        await write("channel-connections/invites", {
+          platform: str("platform"),
+          ...filters("clientLabel", "brandNote", "returnUrl", "expiresInHours"),
+        }),
+      ];
     case "account.me":
       return [await get("me")];
     case "channel.list":

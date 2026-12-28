@@ -3,6 +3,8 @@ import {
   type IExecuteFunctions,
   type ILoadOptionsFunctions,
   type IPollFunctions,
+  type IHookFunctions,
+  type IWebhookFunctions,
   type INodeProperties,
   type IHttpRequestOptions,
 } from "n8n-workflow";
@@ -32,7 +34,12 @@ export const credentials = [
     displayOptions: { show: { authentication: ["oAuth2"] } },
   },
 ];
-type Context = IExecuteFunctions | ILoadOptionsFunctions | IPollFunctions;
+type Context =
+  | IExecuteFunctions
+  | ILoadOptionsFunctions
+  | IPollFunctions
+  | IHookFunctions
+  | IWebhookFunctions;
 export async function connection(ctx: Context, auth: unknown) {
   const oauth = auth === "oAuth2";
   const name = oauth ? "pospoOAuth2Api" : "pospoApi";
